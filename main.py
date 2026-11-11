@@ -7,6 +7,7 @@ import json
 import logging
 import joblib
 import pandas as pd
+import psutil
 
 from datetime import datetime, timezone
 from fastapi import FastAPI, Request
