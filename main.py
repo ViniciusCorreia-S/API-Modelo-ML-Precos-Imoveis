@@ -21,6 +21,15 @@ logging.basicConfig(
 
 logger = logging.getLogger("api_imoveis")
 
+# Monitorar recursos do processo Python
+processo = psutil.Process(os.getpid())
+
+# Inicializar medição de CPU
+processo.cpu_percent(interval=None)
+
+# Registrar início da aplicação
+inicio_aplicacao = time.time()
+
 # Identificação da versão do modelo
 MODEL_VERSION = "rf-imoveis-v1.0.0"
 
@@ -69,21 +78,32 @@ async def monitorar_requisicoes(request: Request, call_next):
         raise
 
     finally:
-        duracao = round(
-            (time.perf_counter() - inicio) * 1000, 2
-        )
-        registro = {
-            "event": "http_request",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "request_id": request_id,
-            "method": request.method,
-            "path": request.url.path,
-            "status_code": status_code,
-            "latency_ms": duracao,
-            "model_version": MODEL_VERSION
-        }
 
-        logger.info(json.dumps(registro))
+      duracao = round(
+          (time.perf_counter() - inicio) * 1000, 2
+      )
+
+      # Coletar recursos do processo
+      memoria_mb = round(
+          processo.memory_info().rss / (1024 * 1024), 2
+      )
+
+      cpu_percent = processo.cpu_percent(interval=None)
+
+      registro = {
+          "event": "http_request",
+          "timestamp": datetime.now(timezone.utc).isoformat(),
+          "request_id": request_id,
+          "method": request.method,
+          "path": request.url.path,
+          "status_code": status_code,
+          "latency_ms": duracao,
+          "process_memory_mb": memoria_mb,
+          "process_cpu_percent": cpu_percent,
+          "model_version": MODEL_VERSION
+      }
+
+      logger.info(json.dumps(registro))
 
 # Modelo de entrada
 class ImovelEntrada(BaseModel):
@@ -132,6 +152,26 @@ def listar_bairros():
     return {
         "quantidade": len(bairros),
         "bairros": bairros
+    }
+
+# Criar uma rota de monitoramento
+@app.get("/metrics")
+def metricas():
+
+    return {
+        "cpu_processo_percent": processo.cpu_percent(
+            interval=None
+        ),
+
+        "memoria_processo_mb": round(
+            processo.memory_info().rss / (1024 * 1024), 2
+        ),
+
+        "tempo_execucao_segundos": round(
+            time.time() - inicio_aplicacao, 2
+        ),
+
+        "versao_modelo": MODEL_VERSION
     }
 
 # Previsão de preços
